@@ -1,66 +1,120 @@
-# University Technology Festival — MERN Project
+# University Technology Festival — MERN (CSC336 Task 2 / P09)
 
-This is a runnable MERN starter implementing the CSC336 terminal-exam specification:
-11 directly addressable views, role-based access, event catalog/search/filter/sort/pagination,
-organizer event management, admin festival clock/configuration, and server-side policy checks.
+This folder is the existing React + Express + MongoDB project, extended with the P09 registration workflow. It is intended to be opened directly in VS Code.
 
 ## Requirements
-- Node.js 20+ recommended
-- MongoDB Atlas or local MongoDB
+- Node.js 20 or newer
+- MongoDB Atlas (recommended) or a local MongoDB **replica set**
 - VS Code
 
-## 1. Install
-Open this folder in VS Code. Open **two CMD terminals**.
+> **Important database requirement:** registration uses MongoDB transactions to protect capacity, duplicate-entry checks, allowance checks and simultaneous requests. MongoDB transactions require a replica set. MongoDB Atlas provides this; a standalone local MongoDB server does not. If using local MongoDB, configure it as a single-node replica set before running the app.
 
-Backend terminal:
+## 1. Open and configure
+1. Extract the ZIP.
+2. Open the `University_Tech_Festival` folder in VS Code.
+3. Open a CMD terminal and configure the backend:
+
 ```cmd
 cd server
+copy .env.example .env
+```
+
+Edit `server/.env`:
+
+```env
+PORT=5000
+MONGO_URI=your_mongodb_atlas_connection_string
+JWT_SECRET=replace_with_a_long_random_secret
+CLIENT_ORIGIN=http://localhost:5173
+SEED_ADMIN_EMAIL=admin@example.com
+SEED_ADMIN_PASSWORD=ChangeThisPassword123!
+```
+
+Never commit `.env` or share its passwords.
+
+## 2. Start the backend
+In the first CMD terminal:
+
+```cmd
+cd server
+npm install
+npm run seed:admin
+npm run dev
+```
+
+`npm run seed:admin` creates the first administrator once. Use the email/password configured in `.env`.
+
+## 3. Start the frontend
+Open a second CMD terminal:
+
+```cmd
+cd client
 copy .env.example .env
 npm install
 npm run dev
 ```
-Edit `server/.env` and set `MONGO_URI` and a long `JWT_SECRET` first.
 
-Frontend terminal:
+Open the Vite URL printed in the terminal, normally `http://localhost:5173`.
+
+## 4. Configure the festival
+1. Sign in as the seeded administrator.
+2. Set the festival title, first date and stored clock in Admin Dashboard.
+3. Create two organizer accounts from Admin → Users.
+4. Sign in as each organizer and create/publish events.
+5. Leave at least one Workshop and one Competition open for the required submission state.
+
+Public registration creates participants only. Admin creates organizer/judge accounts. Participants select division A, B or C at registration.
+
+## 5. P09 registration features added
+
+- Individual Workshop entries and Competition team entries.
+- Team creation, captaincy, accepted-member roster, 2–4 member submission and membership transfer/leave endpoints.
+- Invitation records with sender/recipient, accept, decline, revoke and expiry outcomes.
+- Five-confirmed-entry allowance per participant; team confirmations count against each roster member.
+- Confirmed and waiting statuses, ordered waiting claims (B → A → C, then timestamp), eligibility/blocker checks and promotion.
+- Global settlement after withdrawals and festival-clock advances, ordered by earliest event closing then event code.
+- Entry history snapshots (original roster/captain, ID, event code, submission/confirmation times and status).
+- Participant notices, persistent read state and unread count.
+- Organizer claim view restricted to the event owner, with capacity, occupancy, vacancies, queue, rosters and members blocking claims.
+- Closing-time processing for every event crossed by an admin clock advance; waiting entries and pending invitations expire, confirmed entries stand.
+
+### Registration API routes
+
+All routes are under `/api` and require a Bearer token unless stated otherwise:
+
+- `GET /registration/events`
+- `GET /registration/mine`
+- `POST /teams`
+- `POST /teams/:id/invitations`
+- `POST /invitations/:id/accept`
+- `POST /invitations/:id/decline`
+- `DELETE /invitations/:id` (sender/captain revokes)
+- `POST /entries`
+- `POST /entries/:id/withdraw`
+- `POST /teams/:id/leave`
+- `POST /teams/:id/transfer`
+- `GET /organizer/events/:code/claims`
+- `GET /notices`
+- `PATCH /notices/:id/read`
+
+### Run automated rule tests
+
+From the `server` folder, run:
+
 ```cmd
-cd client
-npm install
-npm run dev
+npm test
 ```
-Open the Vite URL (normally http://localhost:5173).
 
-## 2. First admin
-For safety, public registration creates participants only. Create the first administrator using the one-time seed script:
-1. Set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` in `server/.env`.
-2. Run `npm run seed:admin` from `server`.
-3. Sign in with that account.
-4. Use Admin Dashboard → Users to create organizers and judges.
+The project also has a requirement-by-requirement mapping in `docs/P09_REQUIREMENTS_MATRIX.md`. Database indexes enforce one team membership per participant/competition, one active entry per participant/event, and one pending invitation per team/recipient.
 
-Do not commit `.env`. The supplied `.gitignore` excludes it.
+## 6. Images and design
+The home hero uses a technology-event photograph from Unsplash with a dark overlay. It requires an internet connection to load; the dark gradient remains as a fallback. The existing dark/purple visual theme and responsive navigation are preserved.
 
-## 3. Configure festival
-Admin Dashboard → Festival Setup:
-- Enter title and first date.
-- Set initial festival clock in Pakistan time.
-- Save configuration.
-- The first publication locks the three festival dates.
-- Clock can only be advanced, never moved backwards.
+## 7. Deployment
+- Deploy the `server` folder to a Node host and set `MONGO_URI`, `JWT_SECRET`, `CLIENT_ORIGIN`, and `PORT` in the host's environment settings.
+- Deploy the `client` folder to Vercel or another static host. Set `VITE_API_URL` to the HTTPS API base URL ending in `/api`.
+- Set `CLIENT_ORIGIN` to the exact HTTPS frontend origin.
+- Keep all secrets out of GitHub. Push the same tested source version to `main` and record its commit ID.
 
-The first date and following two calendar days make the three-day festival.
-Event closing must be before midnight at the start of the first festival date, as required by the paper.
-The clock is stored as an ISO timestamp and displayed in Asia/Karachi.
-
-## 4. Important notes
-- The app uses server-side checks; frontend hiding is not the security boundary.
-- Event code is immutable and unique.
-- Drafts are visible to their owner and admins only.
-- Only an event owner can edit/publish/unpublish.
-- Published events can only be published/unpublished before opening; after opening only title/description can change.
-- Workshop overlap policy is checked against all published windows with equal fees.
-- Event states are calculated from the stored festival clock.
-- Email uniqueness is case-insensitive across roles.
-- Judges can only view their own identity.
-- This is a complete coursework implementation scaffold, but you must run the acceptance tests yourself, configure real services, create the required two organizers/seven events, deploy over HTTPS, and verify from a fresh browser before submission.
-
-## 5. Deployment
-Deploy `server` to a Node host and `client` to a static host, configure the client `VITE_API_URL` to the deployed API URL, and set server environment variables on the hosting provider. Configure CORS to allow the deployed frontend origin. Use HTTPS for both. Do not place secrets in frontend environment variables or GitHub.
+## Verification note
+The included rule tests pass (`5/5`). All backend JavaScript files passed `node --check`, and the React JSX files passed syntax transpilation. A full live acceptance test was **not** possible in this workspace because the project dependencies could not be installed here and no MongoDB replica-set connection was available. Before submission, run `npm install` in both folders and test the complete workflow against MongoDB Atlas with two organizers and multiple participant accounts, including simultaneous entry requests, transaction rollback, invitation expiry, owner withdrawal, and clock advances. The ZIP is source-complete to the mapped P09 requirements, but it is not a deployed or live acceptance-tested service. HTTPS deployment, keeping a Workshop and Competition open, pushing the exact tested version to `main`, and privately submitting live/repository URLs, commit ID and dedicated credentials remain deployment/submission steps that require your hosting and GitHub accounts.
