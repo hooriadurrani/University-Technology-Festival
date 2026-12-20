@@ -88,28 +88,61 @@ app.use('/api', task3Routes);
 
 // Error handler
 app.use((err, req, res, next) => {
+  console.error('Server error:', err);
   res.status(500).json({ message: 'Server error.' });
 });
 
-// MongoDB connection and server startup
-const port = process.env.PORT || 5000;
+// MongoDB initialization
+let initializationPromise;
 
-mongoose
-  .connect(process.env.MONGO_URI)
-  .then(async () => {
-    console.log('MongoDB connected successfully');
+async function initializeDatabase() {
+  if (!initializationPromise) {
+    initializationPromise = mongoose
+      .connect(process.env.MONGO_URI)
+      .then(async () => {
+        console.log('MongoDB connected successfully');
 
-    const count = await ensureHistoricalInvoices();
+        const count = await ensureHistoricalInvoices();
 
-    if (count) {
-      console.log(`Created ${count} historical invoice(s).`);
-    }
+        if (count) {
+          console.log(`Created ${count} historical invoice(s).`);
+        }
+      })
+      .catch(error => {
+        initializationPromise = null;
+        throw error;
+      });
+  }
 
-    app.listen(port, () => {
-      console.log(`API running on ${port}`);
+  return initializationPromise;
+}
+
+// Vercel serverless handler
+export default async function handler(req, res) {
+  try {
+    await initializeDatabase();
+    return app(req, res);
+  } catch (error) {
+    console.error('Backend initialization failed:', error);
+
+    return res.status(500).json({
+      message: 'Server initialization failed.'
     });
-  })
-  .catch(error => {
-    console.error('MongoDB connection failed:', error.message);
-    process.exit(1);
-  });
+  }
+}
+
+// Local development server
+if (!process.env.VERCEL) {
+  const port = process.env.PORT || 5000;
+
+  initializeDatabase()
+    .then(() => {
+      app.listen(port, () => {
+        console.log(`API running on ${port}`);
+      });
+    })
+    .catch(error => {
+      console.error('MongoDB connection failed:', error);
+      process.exitCode = 1;
+    });
+}
