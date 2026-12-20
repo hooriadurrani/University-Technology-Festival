@@ -1,18 +1,27 @@
-# University Technology Festival — MERN (CSC336 Task 2 / P09)
+# University Technology Festival â€” CSC336 Final Task 3 (P09)
 
-This folder is the existing React + Express + MongoDB project, extended with the P09 registration workflow. It is intended to be opened directly in VS Code.
+A React + Node.js + Express + MongoDB application for a three-day university technology festival. This project extends the recovered Task 2 project and includes Task 3 workflows for public programme browsing, venues and scheduling, invoices and simulated payments, attendance, judges, scoring, results, appeals, refunds, reports and audit history.
 
-## Requirements
+## Technology
+
+- React 18, React Router, Vite and Axios
+- Node.js 20+, Express 4 and Mongoose 8
+- MongoDB Atlas or a local MongoDB replica set
+- JWT authentication, bcrypt password hashing, role-based API authorization
+- Lucide icons and responsive photo-led interface
+
+> **Database requirement:** Several operations use MongoDB transactions and unique indexes to protect allocation, registration, payment and refund state. Use MongoDB Atlas or a local replica set. A standalone local MongoDB server is not suitable for these workflows.
+
+## 1. Requirements
+
 - Node.js 20 or newer
-- MongoDB Atlas (recommended) or a local MongoDB **replica set**
-- VS Code
+- npm
+- MongoDB Atlas connection string (recommended) or a local replica set
+- VS Code or another editor
 
-> **Important database requirement:** registration uses MongoDB transactions to protect capacity, duplicate-entry checks, allowance checks and simultaneous requests. MongoDB transactions require a replica set. MongoDB Atlas provides this; a standalone local MongoDB server does not. If using local MongoDB, configure it as a single-node replica set before running the app.
+## 2. Configure the backend
 
-## 1. Open and configure
-1. Extract the ZIP.
-2. Open the `University_Tech_Festival` folder in VS Code.
-3. Open a CMD terminal and configure the backend:
+Open a CMD terminal in the project folder:
 
 ```cmd
 cd server
@@ -30,91 +39,116 @@ SEED_ADMIN_EMAIL=admin@example.com
 SEED_ADMIN_PASSWORD=ChangeThisPassword123!
 ```
 
-Never commit `.env` or share its passwords.
+Do not commit `.env`, real credentials, or database secrets.
 
-## 2. Start the backend
-In the first CMD terminal:
+Install and start the API:
 
 ```cmd
-cd server
 npm install
 npm run seed:admin
 npm run dev
 ```
 
-`npm run seed:admin` creates the first administrator once. Use the email/password configured in `.env`.
+The API health check is `http://localhost:5000/api/health`.
 
-## 3. Start the frontend
-Open a second CMD terminal:
+`npm run seed:admin` creates the first administrator once. It does not reset an existing account's password.
+
+## 3. Configure and start the React application
+
+Open a second CMD terminal in the project folder:
 
 ```cmd
 cd client
 copy .env.example .env
+```
+
+For local development, `client/.env` should contain:
+
+```env
+VITE_API_URL=http://localhost:5000/api
+```
+
+Then run:
+
+```cmd
 npm install
 npm run dev
 ```
 
-Open the Vite URL printed in the terminal, normally `http://localhost:5173`.
+Open the local URL printed by Vite, normally `http://localhost:5173`.
 
-## 4. Configure the festival
-1. Sign in as the seeded administrator.
-2. Set the festival title, first date and stored clock in Admin Dashboard.
-3. Create two organizer accounts from Admin → Users.
-4. Sign in as each organizer and create/publish events.
-5. Leave at least one Workshop and one Competition open for the required submission state.
+## 4. First-time setup and assessment workflow
 
-Public registration creates participants only. Admin creates organizer/judge accounts. Participants select division A, B or C at registration.
+1. Sign in with the administrator credentials from `server/.env`.
+2. Configure the festival title, first date and stored festival clock. The programme is three consecutive calendar days in Pakistan time.
+3. Use **Users** to create dedicated Organizer and three Judge accounts. Participants register through the public registration page.
+4. Use **Venues** to create venues with unique codes, names and positive seat counts.
+5. Sign in as an Organizer. Create and publish Workshop and Competition events. Event registration opening/closing times must satisfy the festival configuration rules.
+6. For each Competition, assign three distinct Judge accounts before allocating its session.
+7. Allocate every owned event to a venue and festival day. Session times must be on the hour or half-hour from 09:00 through 18:00 Pakistan time. The allocation page displays the current version and reports conflicts without exposing private rosters.
+8. Participants register for Workshops individually. For Competitions, the captain creates a team, invites members, and submits a 2â€“4 member roster.
+9. Confirmed entries automatically receive an invoice. The 10% discount is applied only when confirmation is strictly before the registration-window midpoint. A zero-charge invoice is settled immediately.
+10. The workshop entrant or recorded team captain submits a simulated payment for the full outstanding balance. The administrator verifies or rejects the pending submission. No real payment is processed.
+11. After registration closes, the Organizer opens attendance for a scheduled event, records present/absent for every frozen roster member, and finalizes attendance. Only fully settled entries can have members marked present.
+12. Assigned Judges save private drafts and submit Design, Execution and Impact scores. The event owner publishes the first ranking when all eligible teams have three submissions and at least one team qualifies.
+13. A ranked team's recorded captain may submit one criterion appeal within 24 festival hours of the first publication. The administrator records a reasoned ruling.
+14. Administrators can cancel a published event before attendance opens, verify payments, record refund installments, and inspect financial reports and the audit trail.
 
-## 5. P09 registration features added
+## 5. Main application areas
 
-- Individual Workshop entries and Competition team entries.
-- Team creation, captaincy, accepted-member roster, 2–4 member submission and membership transfer/leave endpoints.
-- Invitation records with sender/recipient, accept, decline, revoke and expiry outcomes.
-- Five-confirmed-entry allowance per participant; team confirmations count against each roster member.
-- Confirmed and waiting statuses, ordered waiting claims (B → A → C, then timestamp), eligibility/blocker checks and promotion.
-- Global settlement after withdrawals and festival-clock advances, ordered by earliest event closing then event code.
-- Entry history snapshots (original roster/captain, ID, event code, submission/confirmation times and status).
-- Participant notices, persistent read state and unread count.
-- Organizer claim view restricted to the event owner, with capacity, occupancy, vacancies, queue, rosters and members blocking claims.
-- Closing-time processing for every event crossed by an admin clock advance; waiting entries and pending invitations expire, confirmed entries stand.
+- **Public:** Home, event discovery, three-day programme, day/venue filters, remaining places, unscheduled status, cancellation record and published competition rankings.
+- **Participant:** Registration, team membership/invitations, queue status, time-ordered confirmed sessions, waiting and unscheduled commitments, invoices, payment submissions, statements, notifications and appeals.
+- **Organizer:** Event management, registration claims, venue/session allocation, current allocation retrieval, judge assignment, attendance, results publication and participant notifications.
+- **Judge:** Assigned competitions only, session details, eligible teams, personal progress, private drafts and versioned submissions.
+- **Administrator:** Festival clock, user/role setup, venue capacity, event cancellation, payment decisions, refund installments, financial reports, history lookup, appeals and audit trail.
 
-### Registration API routes
+## 6. API documentation
 
-All routes are under `/api` and require a Bearer token unless stated otherwise:
+See [`docs/API_OPERATIONS.md`](docs/API_OPERATIONS.md) for the operations used by the React application, role restrictions and request bodies.
 
-- `GET /registration/events`
-- `GET /registration/mine`
-- `POST /teams`
-- `POST /teams/:id/invitations`
-- `POST /invitations/:id/accept`
-- `POST /invitations/:id/decline`
-- `DELETE /invitations/:id` (sender/captain revokes)
-- `POST /entries`
-- `POST /entries/:id/withdraw`
-- `POST /teams/:id/leave`
-- `POST /teams/:id/transfer`
-- `GET /organizer/events/:code/claims`
-- `GET /notices`
-- `PATCH /notices/:id/read`
+See [`docs/TASK3_REQUIREMENTS_MATRIX.md`](docs/TASK3_REQUIREMENTS_MATRIX.md) for a requirement-by-requirement mapping of Sir's three-page Task 3 PDF to the source implementation and remaining acceptance checks.
 
-### Run automated rule tests
+## 7. Automated tests and static checks
 
-From the `server` folder, run:
+From `server`:
 
 ```cmd
 npm test
 ```
 
-The project also has a requirement-by-requirement mapping in `docs/P09_REQUIREMENTS_MATRIX.md`. Database indexes enforce one team membership per participant/competition, one active entry per participant/event, and one pending invitation per team/recipient.
+The automated tests cover the original waiting-queue rules and Task 3 fee, refund, venue-seat, session-time, eligibility and scoring calculations.
 
-## 6. Images and design
-The home hero uses a technology-event photograph from Unsplash with a dark overlay. It requires an internet connection to load; the dark gradient remains as a fallback. The existing dark/purple visual theme and responsive navigation are preserved.
+Backend syntax checks can be run with:
 
-## 7. Deployment
-- Deploy the `server` folder to a Node host and set `MONGO_URI`, `JWT_SECRET`, `CLIENT_ORIGIN`, and `PORT` in the host's environment settings.
-- Deploy the `client` folder to Vercel or another static host. Set `VITE_API_URL` to the HTTPS API base URL ending in `/api`.
-- Set `CLIENT_ORIGIN` to the exact HTTPS frontend origin.
-- Keep all secrets out of GitHub. Push the same tested source version to `main` and record its commit ID.
+```cmd
+node --check src/index.js
+node --check src/task3.js
+node --check src/p09.js
+```
 
-## Verification note
-The included rule tests pass (`5/5`). All backend JavaScript files passed `node --check`, and the React JSX files passed syntax transpilation. A full live acceptance test was **not** possible in this workspace because the project dependencies could not be installed here and no MongoDB replica-set connection was available. Before submission, run `npm install` in both folders and test the complete workflow against MongoDB Atlas with two organizers and multiple participant accounts, including simultaneous entry requests, transaction rollback, invitation expiry, owner withdrawal, and clock advances. The ZIP is source-complete to the mapped P09 requirements, but it is not a deployed or live acceptance-tested service. HTTPS deployment, keeping a Workshop and Competition open, pushing the exact tested version to `main`, and privately submitting live/repository URLs, commit ID and dedicated credentials remain deployment/submission steps that require your hosting and GitHub accounts.
+The React JSX files can be compiled by Vite with `npm run build` after dependencies are installed.
+
+On Windows, from the project root, the same checks can be run with:
+
+```cmd
+cd server
+npm.cmd test
+cd ..\client
+npm.cmd run build
+```
+
+If Node reports `spawn EPERM` before tests/build start, rerun the same command in a normal local terminal with permission to start child processes. This is a Windows process restriction, not a test result. On 2026-12-20 the complete server test suite passed 13/13 and the frontend production build completed successfully.
+
+## 8. Deployment and final submission
+
+Task 3 requires a deployed React site, a deployed Node.js/Express API backed by MongoDB, and an HTTPS site. The source ZIP is not a deployment by itself.
+
+- Deploy `server` to a Node.js host and configure `MONGO_URI`, `JWT_SECRET`, `CLIENT_ORIGIN`, `PORT`, `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` as host environment variables.
+- Deploy `client` to the existing HTTPS frontend host. Set `VITE_API_URL` to the deployed API URL ending in `/api`.
+- Set `CLIENT_ORIGIN` to the exact deployed frontend origin.
+- Push the tested final source to the existing GitHub repository and record the final commit ID.
+- Create dedicated assessment accounts for Admin, Organizer, Participant and three Judges. Share credentials privately with Sir; never put credentials in GitHub or this ZIP.
+- Privately submit the frontend HTTPS URL, API base URL, repository URL, commit ID and role-specific assessment credentials.
+
+The local MongoDB-backed API and local production preview were reachable during acceptance checks. This workspace does not provide the hosting credentials, GitHub write access or hosted URLs needed to verify or deploy the existing HTTPS submission. Browser workflows that require moving the stored festival clock or making an irreversible financial/entry transition also remain gated; see `.test-evidence/report.md` for exact status and evidence. Do not claim the hosted deployment or those gated workflows as accepted until they are tested in the authorized environment.
+

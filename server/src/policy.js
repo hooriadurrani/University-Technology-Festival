@@ -3,6 +3,7 @@ import {isValidDateOnly} from './registrationRules.js';
 
 export const eventState = (event, clock) => {
   if (!event.published) return 'Draft';
+  if (event.canceledAt) return 'Canceled';
   if (clock < new Date(event.opening)) return 'Upcoming';
   if (clock < new Date(event.closing)) return 'Open';
   return 'Closed';

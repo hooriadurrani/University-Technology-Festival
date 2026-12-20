@@ -1,7 +1,7 @@
 import {Router} from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import {User,Event} from './models.js';
+import {User,Event,Entry,Venue} from './models.js';
 import {auth,allow,safeUser} from './middleware.js';
 import {eventState,getFestival,validateEvent,checkWorkshopOverlap,festivalDates} from './policy.js';
 import {processFestivalAdvance} from './p09.js';
@@ -63,19 +63,19 @@ r.get('/events',async(req,res)=>{
  const f=await getFestival();const q=String(req.query.q||'').trim();const filter={published:true};
  if(req.query.format)filter.format=req.query.format;
  const all=await Event.find(filter).populate('owner','name');
- let items=all.filter(e=>!q||e.title.toLowerCase().includes(q.toLowerCase())).map(e=>({...e.toObject(),state:eventState(e,f.clock),organizer:e.owner?.name||'Organizer'}));
+ let items=await Promise.all(all.filter(e=>!q||e.title.toLowerCase().includes(q.toLowerCase())).map(async e=>({...e.toObject(),state:eventState(e,f.clock),organizer:e.owner?.name||'Organizer',remainingPlaces:e.canceledAt?0:Math.max(0,e.capacity-await Entry.countDocuments({event:e._id,status:'confirmed'}))})));
  if(req.query.state)items=items.filter(e=>e.state===req.query.state);
  const sort=req.query.sort||'default';
  if(sort==='fee-asc'||sort==='fee-desc')items.sort((a,b)=>(sort==='fee-asc'?a.fee-b.fee:b.fee-a.fee)||a.code.localeCompare(b.code));
  else if(sort==='closing-asc'||sort==='closing-desc')items.sort((a,b)=>(sort==='closing-asc'?+new Date(a.closing)-new Date(b.closing):+new Date(b.closing)-new Date(a.closing))||a.code.localeCompare(b.code));
- else items.sort((a,b)=>({Upcoming:0,Open:1,Closed:2}[a.state]-({Upcoming:0,Open:1,Closed:2}[b.state]))||(+new Date(a.closing)-+new Date(b.closing))||a.code.localeCompare(b.code));
+ else items.sort((a,b)=>({Upcoming:0,Open:1,Closed:2,Canceled:3}[a.state]-({Upcoming:0,Open:1,Closed:2,Canceled:3}[b.state]))||(+new Date(a.closing)-+new Date(b.closing))||a.code.localeCompare(b.code));
  const page=Math.max(1,Number(req.query.page)||1),total=items.length;
  res.json({items:items.slice((page-1)*6,page*6),total,page,pages:Math.max(1,Math.ceil(total/6))});
 });
 r.get('/events/:code',async(req,res)=>{
- const f=await getFestival();const e=await Event.findOne({code:req.params.code.toUpperCase(),published:true}).populate('owner','name');
+ const f=await getFestival();const e=await Event.findOne({code:req.params.code.toUpperCase(),published:true}).populate('owner','name').populate('venue','code name seats');
  if(!e)return res.status(404).json({message:'Event not found.'});
- res.json({...e.toObject(),state:eventState(e,f.clock),organizer:e.owner?.name||'Organizer'});
+ const occupied=await Entry.countDocuments({event:e._id,status:'confirmed'});res.json({...e.toObject(),state:eventState(e,f.clock),organizer:e.owner?.name||'Organizer',remainingPlaces:e.canceledAt?0:Math.max(0,e.capacity-occupied)});
 });
 r.get('/my/events',auth,allow('organizer','admin'),async(req,res)=>{
  const f=await getFestival();const filter=req.user.role==='admin'?{}:{owner:req.user._id};
@@ -90,17 +90,18 @@ r.patch('/events/:id',auth,allow('organizer'),async(req,res)=>{
   const e=await Event.findById(req.params.id);if(!e)throw Error('Event not found.');if(String(e.owner)!==String(req.user._id))throw Error('Only the event owner may edit it.');
   const f=await getFestival(),state=eventState(e,f.clock);
   let data;
-  if(e.published&&state!=='Upcoming'){if(Object.keys(req.body).some(k=>!['title','description'].includes(k)))throw Error('After opening, only title and description can be edited.');data={title:String(req.body.title||'').trim(),description:String(req.body.description||'').trim()};if(!data.title||!data.description)throw Error('Title and description are required.');}
+  if(e.canceledAt)throw Error('Canceled events cannot be edited.');if(e.resultsPublishedAt)throw Error('Published results lock ordinary event edits.');if(e.published&&state!=='Upcoming'){if(Object.keys(req.body).some(k=>!['title','description'].includes(k)))throw Error('After opening, only title and description can be edited.');data={title:String(req.body.title||'').trim(),description:String(req.body.description||'').trim()};if(!data.title||!data.description)throw Error('Title and description are required.');}
   else {data=await validateEvent({...req.body,code:e.code},e);}
   if(e.published)await checkWorkshopOverlap({...e.toObject(),...data},e._id);
+  if(data.capacity!==undefined){const confirmed=await Entry.countDocuments({event:e._id,status:'confirmed'});if(Number(data.capacity)<confirmed)throw Error('Capacity cannot be reduced below the number of confirmed entries.');if(e.venue){const venue=await Venue.findById(e.venue);const requiredSeats=data.format==='Competition'?Number(data.capacity)*4:Number(data.capacity);if(!venue||venue.seats<requiredSeats)throw Error(`The allocated venue must provide at least ${requiredSeats} seats for this event capacity.`);}}
   Object.assign(e,data);await e.save();res.json(e);
  }catch(e){fail(res,e);}
 });
 r.post('/events/:id/publish',auth,allow('organizer'),async(req,res)=>{
- try{const e=await Event.findById(req.params.id);if(!e||String(e.owner)!==String(req.user._id))throw Error('Only the event owner may publish this event.');const f=await getFestival();if(f.clock>=e.opening)throw Error('Publication is allowed only before opening.');await checkWorkshopOverlap(e.toObject(),e._id);e.published=true;await e.save();f.datesLocked=true;await f.save();res.json(e);}catch(e){fail(res,e);}
+ try{const e=await Event.findById(req.params.id);if(!e||String(e.owner)!==String(req.user._id))throw Error('Only the event owner may publish this event.');if(e.canceledAt)throw Error('Canceled events cannot be reopened.');const f=await getFestival();if(f.clock>=e.opening)throw Error('Publication is allowed only before opening.');await checkWorkshopOverlap(e.toObject(),e._id);e.published=true;await e.save();f.datesLocked=true;await f.save();res.json(e);}catch(e){fail(res,e);}
 });
 r.post('/events/:id/unpublish',auth,allow('organizer'),async(req,res)=>{
- try{const e=await Event.findById(req.params.id);if(!e||String(e.owner)!==String(req.user._id))throw Error('Only the event owner may unpublish this event.');const f=await getFestival();if(f.clock>=e.opening)throw Error('Unpublication is allowed only before opening.');e.published=false;await e.save();res.json(e);}catch(e){fail(res,e);}
+ try{const e=await Event.findById(req.params.id);if(!e||String(e.owner)!==String(req.user._id))throw Error('Only the event owner may unpublish this event.');if(e.resultsPublishedAt)throw Error('Published results lock the event and cannot be unpublished.');if(e.canceledAt)throw Error('Canceled events cannot be reopened.');const f=await getFestival();if(f.clock>=e.opening)throw Error('Unpublication is allowed only before opening.');e.published=false;await e.save();res.json(e);}catch(e){fail(res,e);}
 });
 r.get('/home',async(req,res)=>{
  const f=await getFestival();const published=await Event.find({published:true}).populate('owner','name');
